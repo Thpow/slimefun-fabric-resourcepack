@@ -1,0 +1,365 @@
+"""Generates per-machine-family GUI textures + font definitions for the slimefun
+merged resource pack. All variants share the exact vanilla 9x6 container pixel
+layout (so they feel native) but carry purpose-specific accent colors and
+title-bar motifs. Referenced from menu titles via negative-space font glyphs."""
+import json, os
+from PIL import Image, ImageDraw
+
+OUT = os.path.dirname(os.path.abspath(__file__)) + "/out"
+os.makedirs(OUT + "/assets/slimefun/textures/gui", exist_ok=True)
+os.makedirs(OUT + "/assets/slimefun/font", exist_ok=True)
+
+BEZEL = (8, 9, 13, 255)
+SLOT_DARK = (26, 29, 40, 255)
+SLOT_HI = (96, 106, 128, 255)
+
+# machine family -> (name, accent, background, panel, titlebar)
+THEMES = {
+    # default computer-terminal cyan
+    "machine":   ((0, 200, 220), (24, 27, 36), (36, 42, 56), (30, 34, 45)),
+    # heat/cooking: ember orange
+    "furnace":   ((255, 138, 30), (34, 24, 18), (52, 38, 28), (46, 32, 22)),
+    # industrial crushing/grinding: steel teal-green
+    "industrial":((120, 200, 160), (22, 28, 26), (32, 44, 39), (28, 38, 33)),
+    # crafting/assembly: blueprint blue
+    "crafter":   ((90, 150, 255), (20, 25, 38), (28, 36, 58), (25, 31, 50)),
+    # energy generation/storage: power amber
+    "energy":    ((255, 200, 40), (32, 28, 18), (48, 42, 24), (42, 36, 20)),
+    # magic/enchanting: arcane violet
+    "magic":     ((190, 110, 255), (28, 20, 36), (42, 30, 56), (36, 24, 47)),
+    # guide/os desktop: neutral slate cyan-grey
+    "guide":     ((140, 220, 235), (22, 25, 33), (34, 40, 53), (29, 33, 44)),
+}
+
+def slot(d, x, y):
+    d.rectangle([x, y, x + 17, y + 17], fill=SLOT_DARK)
+    d.line([x + 1, y + 1, x + 16, y + 1], fill=(6, 7, 10, 255))
+    d.line([x + 1, y + 1, x + 1, y + 16], fill=(6, 7, 10, 255))
+    d.line([x, y + 17, x + 17, y + 17], fill=SLOT_HI)
+    d.line([x + 17, y, x + 17, y + 17], fill=SLOT_HI)
+
+def motif(d, kind, accent, w):
+    """small pixel motif in the right end of the title bar"""
+    x0 = w - 14
+    a = accent
+    if kind == "furnace":  # flame
+        for (dx, dy) in [(3, 2), (2, 3), (3, 3), (4, 3), (2, 4), (3, 4), (4, 4),
+                          (1, 5), (2, 5), (3, 5), (4, 5), (5, 5), (2, 6), (3, 6), (4, 6), (3, 7)]:
+            d.point((x0 + dx, 3 + dy), fill=a)
+    elif kind == "industrial":  # gear teeth cross
+        for (dx, dy) in [(1, 1), (3, 0), (5, 1), (0, 3), (6, 3), (1, 5), (3, 6), (5, 5),
+                          (2, 2), (4, 2), (2, 4), (4, 4)]:
+            d.point((x0 + dx, 3 + dy), fill=a)
+    elif kind == "crafter":  # wrench-ish diagonal
+        for i in range(6):
+            d.point((x0 + 1 + i, 4 + i), fill=a)
+            d.point((x0 + 2 + i, 4 + i), fill=a)
+        d.point((x0 + 1, 4), fill=a)
+        d.point((x0 + 6, 10), fill=a)
+    elif kind == "energy":  # lightning bolt
+        for (dx, dy) in [(4, 1), (3, 2), (4, 2), (2, 3), (3, 3), (5, 3), (2, 4), (4, 4),
+                          (1, 5), (3, 5), (2, 6), (1, 7), (2, 7)]:
+            d.point((x0 + dx, 2 + dy), fill=a)
+    elif kind == "magic":  # sparkle diamond
+        for (dx, dy) in [(3, 0), (3, 1), (1, 3), (2, 3), (3, 3), (4, 3), (5, 3),
+                          (3, 5), (3, 6), (2, 2), (4, 2), (2, 4), (4, 4)]:
+            d.point((x0 + dx, 3 + dy), fill=a)
+    elif kind == "guide":  # terminal prompt >_
+        for (dx, dy) in [(0, 1), (1, 2), (2, 3), (1, 4), (0, 5), (3, 5), (4, 5), (5, 5)]:
+            d.point((x0 + dx + 1, 3 + dy), fill=a)
+    else:  # machine: power dot ring
+        for (dx, dy) in [(2, 0), (3, 0), (1, 1), (4, 1), (1, 3), (4, 3), (2, 4), (3, 4), (2, 2)]:
+            d.point((x0 + dx + 1, 3 + dy), fill=a)
+
+def window(kind, accent, bg, panel, titlebar):
+    w, h = 176, 222
+    img = Image.new("RGBA", (w, h), bg + (255,))
+    d = ImageDraw.Draw(img)
+    d.rectangle([0, 0, w - 1, h - 1], outline=BEZEL, width=2)
+    # title bar with accent underline + motif
+    d.rectangle([2, 2, w - 3, 14], fill=titlebar + (255,))
+    d.line([3, 14, w - 4, 14], fill=accent + (255,))
+    motif(d, kind, accent + (255,), w)
+    # machine screen area (chest zone) — subtle panel tint
+    d.rectangle([4, 16, w - 5, 125], fill=panel + (255,))
+    # player-inventory zone: raised lighter panel so the hardcoded dark
+    # 'Inventory' label stays readable — like a keyboard deck under the monitor
+    d.rectangle([3, 129, w - 4, h - 4], fill=(42, 46, 58, 255))
+    d.line([3, 129, w - 4, 129], fill=(90, 98, 118, 255))
+    # chest zone: machine families get a purpose-built control-surface layout
+    # (input wells, progress arrow cavity, output bank, coolant port, energy
+    # gauge) instead of a uniform grid — the texture IS the interface.
+    if kind in ("guide",):
+        for row in range(6):
+            for col in range(9):
+                slot(d, 7 + col * 18, 17 + row * 18)
+    else:
+        def well(cx, row_col, tint):
+            x = 7 + row_col[0] * 18
+            y = 17 + row_col[1] * 18
+            slot(d, x, y)
+            # accent pin-light top-left of the well
+            d.point((x + 1, y + 1), fill=tint + (255,))
+        # module backing plates: raised frames grouping input / output / progress
+        def plate(x, y, w2, h2):
+            d.rectangle([x, y, x + w2, y + h2], fill=(20, 24, 33, 255))
+            d.line([x, y, x + w2, y], fill=accent + (200,))
+            d.line([x, y, x, y + h2], fill=(70, 78, 96, 255))
+            d.line([x, y + h2, x + w2, y + h2], fill=(6, 7, 10, 255))
+            d.line([x + w2, y, x + w2, y + h2], fill=(6, 7, 10, 255))
+        plate(22, 50, 41, 23)    # input module (slots 19/20)
+        plate(76, 50, 23, 23)    # progress module (slot 22)
+        plate(112, 50, 41, 59)   # output bank (slots 24/25/33/34/42/43)
+        plate(58, 68, 23, 23)    # coolant module (slot 30)
+        IN_WELLS = [(1, 2), (2, 2)]
+        OUT_WELLS = [(6, 2), (7, 2), (6, 3), (7, 3), (6, 4), (7, 4)]
+        COOL_WELLS = [(3, 3)]
+        in_tint = tuple(min(255, c + 60) for c in accent)
+        out_tint = (120, 220, 120)
+        for c in IN_WELLS: well(c, c, in_tint)
+        for c in OUT_WELLS: well(c, c, out_tint)
+        for c in COOL_WELLS: well(c, c, (110, 180, 255))
+        # etched zone labels: tiny dotted underlines beneath input/output banks
+        for x in range(25, 61):
+            if x % 3: d.point((x, 93), fill=in_tint + (140,))
+        for x in range(115, 151):
+            if x % 3: d.point((x, 111), fill=out_tint + (140,))
+        # progress arrow cavity at slot 22 (col 4 row 2): carved right-pointing
+        # arrow recessed into the panel — the live progress item renders inside
+        ax, ay = 7 + 4 * 18, 17 + 2 * 18
+        d.rectangle([ax - 2, ay - 2, ax + 19, ay + 19], fill=(12, 14, 19, 255))
+        # bold chevron arrow etched in accent, pointing at the output bank
+        for i in range(7):
+            d.line([ax + 3, ay + 5 + i, ax + 9, ay + 8 + i], fill=accent + (220,))
+            d.line([ax + 3, ay + 12 - i, ax + 9, ay + 9 - i], fill=accent + (220,))
+        d.rectangle([ax - 2, ay - 2, ax + 19, ay - 2], fill=(70, 78, 96, 255))
+        # connective conduits: input -> arrow -> output etched traces
+        d.line([63, 61, 74, 61], fill=accent + (120,))
+        d.line([97, 61, 108, 61], fill=accent + (120,))
+        # energy gauge cavity along row 5 (y 107): recessed segmented meter
+        d.rectangle([6, 105, 169, 125], fill=(8, 9, 12, 255))
+        d.rectangle([6, 105, 169, 105], fill=accent + (255,))
+        for col in range(9):
+            x = 7 + col * 18
+            d.rectangle([x + 1, 109, x + 16, 123], outline=(34, 38, 50, 255))
+    # player inventory 9x3 at (8,140)
+    for row in range(3):
+        for col in range(9):
+            slot(d, 7 + col * 18, 139 + row * 18)
+    # hotbar at (8,198)
+    for col in range(9):
+        slot(d, 7 + col * 18, 197)
+    img.save(OUT + "/assets/slimefun/textures/gui/%s_9x6.png" % kind)
+
+for kind, (accent, bg, panel, tb) in THEMES.items():
+    window(kind, accent, bg, panel, tb)
+
+# ---- font json ----
+font = {"providers": []}
+space_adv = {}
+NEG_BASE = 0xF800
+for i in range(8):
+    space_adv[chr(NEG_BASE + i)] = -(1 << i)
+space_adv[chr(NEG_BASE + 8)] = 1
+font["providers"].append({"type": "space", "advances": space_adv})
+
+# ---- tiny HUD icons: 8x8 pixel art at 0xE100+ ----
+import math
+def icon_bolt():
+    img = Image.new("RGBA", (8, 8), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    c = (255, 210, 60, 255)
+    for (x, y) in [(4,0),(3,1),(4,1),(2,2),(3,2),(5,2),(2,3),(4,3),(1,4),(3,4),(2,5),(1,6),(2,6),(1,7)]:
+        d.point((x, y), fill=c)
+    return img
+def icon_rad():
+    img = Image.new("RGBA", (8, 8), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    c = (120, 255, 80, 255)
+    for (x, y) in [(3,0),(4,0),(3,1),(4,1),(1,2),(6,2),(0,3),(2,3),(5,3),(7,3),(0,4),(7,4),(1,5),(6,5),(2,6),(5,6),(3,3),(4,3),(3,4),(4,4)]:
+        d.point((x, y), fill=c)
+    return img
+def icon_drop():
+    img = Image.new("RGBA", (8, 8), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    c = (80, 170, 255, 255)
+    for (x, y) in [(3,0),(4,0),(3,1),(4,1),(2,2),(3,2),(4,2),(5,2),(2,3),(3,3),(4,3),(5,3),(1,4),(2,4),(3,4),(4,4),(5,4),(6,4),(1,5),(6,5),(2,6),(5,6),(3,7),(4,7)]:
+        d.point((x, y), fill=c)
+    return img
+def icon_gear():
+    img = Image.new("RGBA", (8, 8), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    c = (0, 200, 220, 255)
+    for (x, y) in [(3,0),(4,0),(1,1),(6,1),(0,3),(7,3),(2,2),(5,2),(2,5),(5,5),(0,4),(7,4),(1,6),(6,6),(3,7),(4,7),(3,3),(4,3),(3,4),(4,4)]:
+        d.point((x, y), fill=c)
+    return img
+
+icons = {"bolt": icon_bolt(), "rad": icon_rad(), "drop": icon_drop(), "gear": icon_gear()}
+for name, img in icons.items():
+    img.save(OUT + "/assets/slimefun/textures/gui/icon_%s.png" % name)
+
+# ---- machine block textures (polymer-style noteblock carriers) ----
+os.makedirs(OUT + "/assets/slimefun/textures/block", exist_ok=True)
+os.makedirs(OUT + "/assets/slimefun/models/block", exist_ok=True)
+os.makedirs(OUT + "/assets/minecraft/blockstates", exist_ok=True)
+
+def casing_side(accent):
+    img = Image.new("RGBA", (16, 16), (32, 34, 42, 255))
+    d = ImageDraw.Draw(img)
+    # metal frame border
+    d.rectangle([0, 0, 15, 15], outline=(18, 19, 25, 255))
+    d.line([1, 1, 14, 1], fill=(70, 74, 88, 255))
+    d.line([1, 1, 1, 14], fill=(70, 74, 88, 255))
+    # corner rivets
+    for (x, y) in [(2, 2), (13, 2), (2, 13), (13, 13)]:
+        d.point((x, y), fill=(90, 96, 112, 255))
+    # vent slots middle
+    for i in range(3):
+        y = 6 + i * 2
+        d.line([4, y, 11, y], fill=(12, 13, 17, 255))
+    # accent strip bottom
+    d.line([2, 14, 13, 14], fill=accent + (255,))
+    return img
+
+def casing_front(accent, kind):
+    img = casing_side(accent)
+    d = ImageDraw.Draw(img)
+    # machine face: dark window top half
+    d.rectangle([4, 3, 11, 8], fill=(10, 11, 15, 255))
+    d.rectangle([4, 3, 11, 3], fill=accent + (255,))
+    if kind == "furnace":
+        # ember glow inside window
+        d.rectangle([6, 5, 9, 7], fill=(120, 50, 12, 255))
+        d.point((7, 6), fill=(255, 160, 40, 255))
+    return img
+
+def casing_top(accent):
+    img = Image.new("RGBA", (16, 16), (40, 42, 52, 255))
+    d = ImageDraw.Draw(img)
+    d.rectangle([0, 0, 15, 15], outline=(18, 19, 25, 255))
+    d.rectangle([3, 3, 12, 12], outline=(24, 26, 33, 255))
+    # accent corner ticks
+    d.point((2, 2), fill=accent + (255,))
+    d.point((13, 2), fill=accent + (255,))
+    d.point((2, 13), fill=accent + (255,))
+    d.point((13, 13), fill=accent + (255,))
+    return img
+
+# ---- mass carrier generation: every plain-base electric machine gets a
+# noteblock carrier state + per-family casing texture with tier pips ----
+import json as _json
+REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+electric = _json.load(open(REPO + "/src/main/resources/slimefun/electric.json"))
+items = _json.load(open(REPO + "/src/main/resources/slimefun/items.json"))
+items_map = items.get("items", items)
+
+FAMILY_ACCENTS = {
+    "furnace": (255, 138, 30), "industrial": (120, 200, 160), "crafter": (90, 150, 255),
+    "energy": (255, 200, 40), "magic": (190, 110, 255), "machine": (0, 200, 220),
+}
+
+def family_for(mid):
+    id = mid.upper()
+    if any(k in id for k in ["FURNACE","SMELT","OVEN","FORGE","KILN","HEATER","FREEZER","FOUNDRY","CRUCIBLE"]): return "furnace"
+    if any(k in id for k in ["GRIND","CRUSH","MILL","PULVER","CRUSHER","PRESS","COMPACT","EXTRACT","QUARRY","MINER","DRILL","SAW","WASHER","PAN"]): return "industrial"
+    if any(k in id for k in ["CRAFT","ASSEMBL","CONSTRUCT","FABRICAT","WORKBENCH","BUILDER"]): return "crafter"
+    if any(k in id for k in ["GENERATOR","SOLAR","REACTOR","CAPACITOR","BATTERY","TURBINE","POWER","ENERGY"]): return "energy"
+    if any(k in id for k in ["ENCHANT","MAGIC","ALTAR","RITUAL","SPELL","ARCANE","INFUSER","WAND","STAVE"]): return "magic"
+    return "machine"
+
+INSTRUMENTS = ["harp","basedrum","snare","hat","bass","flute","bell","guitar",
+               "chime","xylophone","iron_xylophone","cow_bell","didgeridoo","bit",
+               "banjo","pling"]
+SKIP_BASES = {"PLAYER_HEAD", "PLAYER_WALL_HEAD"}
+
+machine_ids = []
+for section in ("machineConfig", "generators", "capacitors"):
+    for mid in electric.get(section, {}):
+        it = items_map.get(mid)
+        if not it: continue
+        if it.get("base") in SKIP_BASES: continue
+        if mid not in machine_ids:
+            machine_ids.append(mid)
+machine_ids.sort()
+
+BLOCK_SPECS = {}
+carrier_map = {}
+for idx, mid in enumerate(machine_ids):
+    inst = INSTRUMENTS[idx % len(INSTRUMENTS)]
+    note = 1 + (idx // len(INSTRUMENTS))  # note 1..24, skip 0 (default vanilla look state)
+    fam = family_for(mid)
+    tier = 1
+    if mid.endswith("_3"): tier = 3
+    elif mid.endswith("_2"): tier = 2
+    BLOCK_SPECS[mid.lower()] = (FAMILY_ACCENTS[fam], fam, inst, note)
+    carrier_map[mid] = [inst, note]
+
+def casing_front2(accent, kind, tier):
+    img = casing_side(accent)
+    d = ImageDraw.Draw(img)
+    d.rectangle([4, 3, 11, 8], fill=(10, 11, 15, 255))
+    d.rectangle([4, 3, 11, 3], fill=accent + (255,))
+    if kind == "furnace":
+        d.rectangle([6, 5, 9, 7], fill=(120, 50, 12, 255))
+        d.point((7, 6), fill=(255, 160, 40, 255))
+    # tier pips bottom-left inside face
+    for t in range(min(tier, 3)):
+        d.point((2 + t * 2, 11), fill=accent + (255,))
+    return img
+
+for sfid, (accent, kind, inst, note) in BLOCK_SPECS.items():
+    tier = 1
+    if sfid.endswith("_3"): tier = 3
+    elif sfid.endswith("_2"): tier = 2
+    casing_side(accent).save(OUT + "/assets/slimefun/textures/block/%s_side.png" % sfid)
+    casing_front2(accent, kind, tier).save(OUT + "/assets/slimefun/textures/block/%s_front.png" % sfid)
+    casing_top(accent).save(OUT + "/assets/slimefun/textures/block/%s_top.png" % sfid)
+    model = {
+        "parent": "minecraft:block/cube",
+        "textures": {
+            "particle": "slimefun:block/%s_front" % sfid,
+            "north": "slimefun:block/%s_front" % sfid,
+            "south": "slimefun:block/%s_side" % sfid,
+            "east": "slimefun:block/%s_side" % sfid,
+            "west": "slimefun:block/%s_side" % sfid,
+            "up": "slimefun:block/%s_top" % sfid,
+            "down": "slimefun:block/%s_side" % sfid,
+        },
+    }
+    with open(OUT + "/assets/slimefun/models/block/%s.json" % sfid, "w") as f:
+        json.dump(model, f)
+
+# carrier map artifact for the java side + items.json flip list
+with open(REPO + "/tools/guitex/out/carrier_map.json", "w") as f:
+    json.dump(carrier_map, f, indent=1)
+print("carriers:", len(carrier_map), "machines")
+
+# note_block blockstate override: vanilla catch-all + specific carrier states
+nb = {"variants": {"": {"model": "minecraft:block/note_block"}}}
+for sfid, (accent, kind, inst, note) in BLOCK_SPECS.items():
+    key = "instrument=%s,note=%d,powered=false" % (inst, note)
+    nb["variants"][key] = {"model": "slimefun:block/%s" % sfid}
+with open(OUT + "/assets/minecraft/blockstates/note_block.json", "w") as f:
+    json.dump(nb, f)
+
+kinds = list(THEMES.keys())
+for idx, kind in enumerate(kinds):
+    font["providers"].append({
+        "type": "bitmap",
+        "file": "slimefun:gui/%s_9x6.png" % kind,
+        "ascent": 13,
+        "height": 222,
+        "chars": [chr(0xE000 + idx)]})
+
+for i, name in enumerate(icons):
+    font["providers"].append({
+        "type": "bitmap",
+        "file": "slimefun:gui/icon_%s.png" % name,
+        "ascent": 8,
+        "height": 8,
+        "chars": [chr(0xE100 + i)]})
+
+with open(OUT + "/assets/slimefun/font/gui.json", "w") as f:
+    json.dump(font, f)
+print("generated %d variants: %s" % (len(kinds), ",".join(kinds)))
+print("glyph order:", {k: hex(0xE000 + i) for i, k in enumerate(kinds)})
