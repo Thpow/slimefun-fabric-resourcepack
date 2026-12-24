@@ -22,6 +22,14 @@ def sha1_file(path: Path) -> str:
     return h.hexdigest()
 
 
+def _is_valid_pack_format(value: object) -> bool:
+    if isinstance(value, int) and not isinstance(value, bool):
+        return value > 0
+    if isinstance(value, list) and len(value) in (1, 2):
+        return all(isinstance(v, int) and not isinstance(v, bool) and v >= 0 for v in value)
+    return False
+
+
 def validate_zip(path: Path) -> list[str]:
     errors: list[str] = []
     if not path.is_file():
@@ -41,11 +49,21 @@ def validate_zip(path: Path) -> list[str]:
             except json.JSONDecodeError as exc:
                 errors.append(f"{path.name}: invalid pack.mcmeta JSON: {exc}")
             else:
-                pack = mcmeta.get("pack", {})
-                if "min_format" not in pack or "max_format" not in pack:
-                    errors.append(f"{path.name}: pack.mcmeta missing MC 26.3 min_format/max_format")
-                if "overlays" in mcmeta:
-                    errors.append(f"{path.name}: pack.mcmeta contains deprecated overlays section")
+                if not isinstance(mcmeta, dict):
+                    errors.append(f"{path.name}: pack.mcmeta root must be a JSON object")
+                else:
+                    pack = mcmeta.get("pack")
+                    if not isinstance(pack, dict):
+                        errors.append(f"{path.name}: pack.mcmeta missing 'pack' object")
+                    else:
+                        min_fmt = pack.get("min_format")
+                        max_fmt = pack.get("max_format")
+                        if not _is_valid_pack_format(min_fmt) or not _is_valid_pack_format(max_fmt):
+                            errors.append(
+                                f"{path.name}: pack.mcmeta requires valid non-null min_format and max_format"
+                            )
+                    if "overlays" in mcmeta:
+                        errors.append(f"{path.name}: pack.mcmeta contains deprecated overlays section")
 
         if "assets/minecraft/items/note_block.json" not in names:
             errors.append(f"{path.name}: missing assets/minecraft/items/note_block.json")
