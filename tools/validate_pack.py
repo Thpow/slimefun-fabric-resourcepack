@@ -35,8 +35,17 @@ def validate_zip(path: Path) -> list[str]:
     if not path.is_file():
         return [f"{path.name}: missing file"]
 
-    with zipfile.ZipFile(path, "r") as zf:
-        bad_member = zf.testzip()
+    try:
+        zf_ctx = zipfile.ZipFile(path, "r")
+    except (zipfile.BadZipFile, zipfile.LargeZipFile, OSError) as exc:
+        return [f"{path.name}: cannot open zip archive: {exc}"]
+
+    with zf_ctx as zf:
+        try:
+            bad_member = zf.testzip()
+        except (zipfile.BadZipFile, RuntimeError, OSError) as exc:
+            errors.append(f"{path.name}: archive integrity check failed: {exc}")
+            bad_member = None
         if bad_member is not None:
             errors.append(f"{path.name}: CRC failure on {bad_member}")
 
@@ -46,8 +55,8 @@ def validate_zip(path: Path) -> list[str]:
         else:
             try:
                 mcmeta = json.loads(zf.read("pack.mcmeta"))
-            except json.JSONDecodeError as exc:
-                errors.append(f"{path.name}: invalid pack.mcmeta JSON: {exc}")
+            except (json.JSONDecodeError, UnicodeDecodeError, zipfile.BadZipFile, RuntimeError, OSError) as exc:
+                errors.append(f"{path.name}: invalid or unreadable pack.mcmeta: {exc}")
             else:
                 if not isinstance(mcmeta, dict):
                     errors.append(f"{path.name}: pack.mcmeta root must be a JSON object")
@@ -75,15 +84,16 @@ def validate_zip(path: Path) -> list[str]:
             if name != "pack.mcmeta" and (name.endswith(".json") or name.endswith(".mcmeta")):
                 try:
                     json.loads(zf.read(name))
-                except json.JSONDecodeError as exc:
+                except (json.JSONDecodeError, UnicodeDecodeError, zipfile.BadZipFile, RuntimeError, OSError) as exc:
                     bad_json += 1
                     if bad_json <= 5:
-                        errors.append(f"{path.name}: invalid JSON in {name}: {exc}")
+                        errors.append(f"{path.name}: invalid or unreadable JSON in {name}: {exc}")
         if bad_json > 5:
-            errors.append(f"{path.name}: {bad_json} total invalid JSON/mcmeta files")
+            errors.append(f"{path.name}: {bad_json} total invalid/unreadable JSON/mcmeta files")
 
         digest = sha1_file(path)
-        print(f"OK  {path.name}: {len(names)} entries, sha1={digest}")
+        if not errors:
+            print(f"OK  {path.name}: {len(names)} entries, sha1={digest}")
 
     return errors
 
