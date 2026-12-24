@@ -72,7 +72,7 @@ def validate_zip(path: Path) -> list[str]:
 
         bad_json = 0
         for name in names:
-            if name.endswith(".json"):
+            if name != "pack.mcmeta" and (name.endswith(".json") or name.endswith(".mcmeta")):
                 try:
                     json.loads(zf.read(name))
                 except json.JSONDecodeError as exc:
@@ -80,7 +80,7 @@ def validate_zip(path: Path) -> list[str]:
                     if bad_json <= 5:
                         errors.append(f"{path.name}: invalid JSON in {name}: {exc}")
         if bad_json > 5:
-            errors.append(f"{path.name}: {bad_json} total invalid JSON files")
+            errors.append(f"{path.name}: {bad_json} total invalid JSON/mcmeta files")
 
         digest = sha1_file(path)
         print(f"OK  {path.name}: {len(names)} entries, sha1={digest}")
