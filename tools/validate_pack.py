@@ -1,0 +1,106 @@
+#!/usr/bin/env python3
+"""Validate released Slimefun Fabric resource pack zips and generator scripts."""
+from __future__ import annotations
+
+import hashlib
+import json
+import py_compile
+import sys
+import zipfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+EXPECTED_ZIPS = ("Slimefun-ResourcePack.zip", "Slimefun-Unified-Pack.zip")
+TOOL_SCRIPTS = ("tools/generate.py", "tools/inject.py")
+
+
+def sha1_file(path: Path) -> str:
+    h = hashlib.sha1()
+    with path.open("rb") as f:
+        for chunk in iter(lambda: f.read(65536), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def validate_zip(path: Path) -> list[str]:
+    errors: list[str] = []
+    if not path.is_file():
+        return [f"{path.name}: missing file"]
+
+    with zipfile.ZipFile(path, "r") as zf:
+        bad_member = zf.testzip()
+        if bad_member is not None:
+            errors.append(f"{path.name}: CRC failure on {bad_member}")
+
+        names = set(zf.namelist())
+        if "pack.mcmeta" not in names:
+            errors.append(f"{path.name}: missing pack.mcmeta")
+        else:
+            try:
+                mcmeta = json.loads(zf.read("pack.mcmeta"))
+            except json.JSONDecodeError as exc:
+                errors.append(f"{path.name}: invalid pack.mcmeta JSON: {exc}")
+            else:
+                pack = mcmeta.get("pack", {})
+                if "min_format" not in pack or "max_format" not in pack:
+                    errors.append(f"{path.name}: pack.mcmeta missing MC 26.3 min_format/max_format")
+                if "overlays" in mcmeta:
+                    errors.append(f"{path.name}: pack.mcmeta contains deprecated overlays section")
+
+        if "assets/minecraft/items/note_block.json" not in names:
+            errors.append(f"{path.name}: missing assets/minecraft/items/note_block.json")
+        if not any(n.startswith("assets/slimefun/") for n in names):
+            errors.append(f"{path.name}: missing assets/slimefun/ namespace assets")
+
+        bad_json = 0
+        for name in names:
+            if name.endswith(".json"):
+                try:
+                    json.loads(zf.read(name))
+                except json.JSONDecodeError as exc:
+                    bad_json += 1
+                    if bad_json <= 5:
+                        errors.append(f"{path.name}: invalid JSON in {name}: {exc}")
+        if bad_json > 5:
+            errors.append(f"{path.name}: {bad_json} total invalid JSON files")
+
+        digest = sha1_file(path)
+        print(f"OK  {path.name}: {len(names)} entries, sha1={digest}")
+
+    return errors
+
+
+def main() -> int:
+    errors: list[str] = []
+
+    try:
+        import PIL  # noqa: F401
+    except ImportError as exc:
+        errors.append(f"Pillow not installed: {exc}")
+
+    for rel in TOOL_SCRIPTS:
+        script = ROOT / rel
+        if not script.is_file():
+            errors.append(f"{rel}: missing")
+            continue
+        try:
+            py_compile.compile(str(script), doraise=True)
+            print(f"OK  {rel}: syntax valid")
+        except py_compile.PyCompileError as exc:
+            errors.append(f"{rel}: syntax error: {exc}")
+
+    for name in EXPECTED_ZIPS:
+        errors.extend(validate_zip(ROOT / name))
+
+    if errors:
+        print("\nValidation failed:", file=sys.stderr)
+        for err in errors:
+            print(f"  - {err}", file=sys.stderr)
+        return 1
+
+    print("\nAll resource pack checks passed.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
